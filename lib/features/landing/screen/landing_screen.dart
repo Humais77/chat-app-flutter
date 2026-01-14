@@ -3,51 +3,60 @@ import 'package:chat_application_flutter_project/common/widgets/custom_button.da
 import 'package:chat_application_flutter_project/features/auth/screens/login_screen.dart';
 import 'package:flutter/material.dart';
 
-class LandingScren extends StatelessWidget {
-  const LandingScren({super.key});
+class LandingScreen extends StatelessWidget {
+  const LandingScreen({super.key});
 
   void navigateToLoginScreen(BuildContext context) {
-    Navigator.pushNamed(context, LoginScreen.routeName);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const LoginScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+
     return Scaffold(
-      body: SingleChildScrollView(
-        child: SafeArea(
+      body: SafeArea(
+        child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 50),
+              SizedBox(height: size.height * 0.1),
               const Text(
                 'Welcome to FriendFeed',
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
               ),
-              SizedBox(height: size.height / 9),
+              SizedBox(height: size.height * 0.05),
               Image.asset(
                 'assets/bg.png',
-                height: 340,
-                width: 340,
+                height: 250,
+                width: 250,
                 color: tabColor,
               ),
-              SizedBox(height: size.height / 9),
+              SizedBox(height: size.height * 0.1),
               const Padding(
-                padding: EdgeInsets.all(15.0),
+                padding: EdgeInsets.all(20.0),
                 child: Text(
-                  'Read our Privacy Policy. Tap "Agree and Countine" to accept the Terms of Service.',
-                  style: TextStyle(color: greyColor),
+                  'Read our Privacy Policy. Tap "Agree and Continue" to accept the Terms of Service.',
+                  style: TextStyle(color: greyColor, fontSize: 14),
                   textAlign: TextAlign.center,
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: size.height * 0.05),
               SizedBox(
-                width: size.width * 0.75,
+                width: size.width * 0.8,
                 child: CustomButton(
                   text: 'AGREE AND CONTINUE',
                   onPressed: () => navigateToLoginScreen(context),
                 ),
               ),
+              SizedBox(height: size.height * 0.05),
             ],
           ),
         ),

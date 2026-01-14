@@ -19,27 +19,68 @@ class AuthRepository {
 
   AuthRepository({required this.auth, required this.firestore});
 
-  Future<void> signInWithPhone(BuildContext context, String phoneNumber) async {
+  Future<void> signInWithPhone(
+    BuildContext context,
+    String phoneNumber,
+    String email,
+    String name,
+  ) async {
     try {
+      print('Starting phone verification for: $phoneNumber');
+
       await auth.verifyPhoneNumber(
         phoneNumber: phoneNumber,
         verificationCompleted: (PhoneAuthCredential credential) async {
+          print('Auto verification completed');
           await auth.signInWithCredential(credential);
         },
-        verificationFailed: (e) {
-          throw Exception(e.message);
+        verificationFailed: (FirebaseAuthException e) {
+          print('Verification failed: ${e.code} - ${e.message}');
+
+          String errorMessage = 'Verification failed';
+
+          if (e.code == 'invalid-phone-number') {
+            errorMessage = 'Invalid phone number format';
+          } else if (e.code == 'too-many-requests') {
+            errorMessage = 'Too many attempts. Try again later';
+          } else if (e.code == 'quota-exceeded') {
+            errorMessage = 'SMS quota exceeded. Use test numbers';
+          } else if (e.code == 'operation-not-allowed') {
+            errorMessage = 'Phone auth not enabled in Firebase Console';
+          }
+
+          if (context.mounted) {
+            showSnackBar(context: context, content: errorMessage);
+          }
         },
-        codeSent: ((String verificationId, int? resendToken) async {
-          Navigator.pushNamed(
-            context,
-            OTPScreen.routeName,
-            arguments: verificationId,
-          );
-        }),
-        codeAutoRetrievalTimeout: (String verificationId) {},
+        codeSent: (String verificationId, int? resendToken) {
+          print('OTP sent successfully. Verification ID: $verificationId');
+          print('Test OTP: 123456');
+
+          if (context.mounted) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => OTPScreen(
+                  verificationId: verificationId,
+                  phoneNumber: phoneNumber,
+                  email: email,
+                  name: name,
+                ),
+              ),
+            );
+          }
+        },
+        codeAutoRetrievalTimeout: (String verificationId) {
+          print('Auto retrieval timeout');
+        },
+        timeout: const Duration(seconds: 120),
       );
-    } on FirebaseAuthException catch (e) {
-      showSnackBar(context: context, content: e.message!);
+    } catch (e) {
+      print('General error in signInWithPhone: $e');
+      if (context.mounted) {
+        showSnackBar(context: context, content: 'Error: $e');
+      }
     }
   }
 
@@ -47,40 +88,84 @@ class AuthRepository {
     required BuildContext context,
     required String verificationId,
     required String userOTP,
+    required String phoneNumber,
+    required String email,
+    required String name,
   }) async {
     try {
+      print('Verifying OTP: $userOTP');
+      print('Verification ID: $verificationId');
+
       PhoneAuthCredential credential = PhoneAuthProvider.credential(
         verificationId: verificationId,
         smsCode: userOTP,
       );
 
+      print('Credential created, signing in...');
+
       final userCredential = await auth.signInWithCredential(credential);
+      final user = userCredential.user;
 
-      // Check if user exists in Firestore
-      final userData = await firestore
-          .collection('users')
-          .doc(userCredential.user!.uid)
-          .get();
+      if (user != null) {
+        print('User signed in successfully: ${user.uid}');
 
-      if (!userData.exists) {
-        // Create new user in Firestore
-        await firestore.collection('users').doc(userCredential.user!.uid).set({
-          'uid': userCredential.user!.uid,
-          'phoneNumber': userCredential.user!.phoneNumber,
+        // Save user data to Firestore
+        await firestore.collection('users').doc(user.uid).set({
+          'uid': user.uid,
+          'phoneNumber': phoneNumber,
+          'email': email,
+          'name': name,
           'createdAt': DateTime.now().millisecondsSinceEpoch,
           'profilePic': null,
-          'name': null,
-        });
+          'status': 'Hey there! I am using FriendFeed',
+          'lastSeen': DateTime.now().millisecondsSinceEpoch,
+        }, SetOptions(merge: true));
+
+        print('User data saved to Firestore');
+
+        if (context.mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const MobileLayoutScreen()),
+            (route) => false,
+          );
+        }
+      } else {
+        throw Exception('User is null after sign in');
+      }
+    } on FirebaseAuthException catch (e) {
+      print('FirebaseAuthException in verifyOTP: ${e.code} - ${e.message}');
+
+      String errorMessage = 'OTP verification failed';
+
+      if (e.code == 'invalid-verification-code') {
+        errorMessage = 'Invalid OTP. Test OTP is 123456';
+      } else if (e.code == 'session-expired') {
+        errorMessage = 'Session expired. Request new OTP';
+      } else if (e.code == 'invalid-verification-id') {
+        errorMessage = 'Invalid verification. Start again';
       }
 
-      // Navigate to main screen after successful verification
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const MobileLayoutScreen()),
-        (route) => false,
-      );
-    } on FirebaseAuthException catch (e) {
-      showSnackBar(context: context, content: e.message!);
+      if (context.mounted) {
+        showSnackBar(context: context, content: errorMessage);
+      }
+    } catch (e) {
+      print('General error in verifyOTP: $e');
+      if (context.mounted) {
+        showSnackBar(context: context, content: 'Error: $e');
+      }
     }
+  }
+
+  Stream<User?> get authStateChanges => auth.authStateChanges();
+
+  Future<void> signOut() async {
+    await auth.signOut();
+  }
+
+  // Check if user exists in Firestore
+  Future<bool> checkUserExists(String uid) async {
+    final doc = await firestore.collection('users').doc(uid).get();
+    return doc.exists;
   }
 }

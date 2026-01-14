@@ -10,7 +10,12 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     case OTPScreen.routeName:
       final verificationId = settings.arguments as String? ?? '';
       return MaterialPageRoute(
-        builder: (context) => OTPScreen(verificationId: verificationId),
+        builder: (context) => OTPScreen(
+          verificationId: verificationId,
+          phoneNumber: '',
+          email: '',
+          name: '',
+        ),
       );
     default:
       return MaterialPageRoute(

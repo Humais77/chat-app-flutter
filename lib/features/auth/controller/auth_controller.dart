@@ -13,7 +13,12 @@ class AuthController {
 
   AuthController({required this.authRepository});
 
-  void signInWithPhone(BuildContext context, String phoneNumber) {
-    authRepository.signInWithPhone(context, phoneNumber);
+  void signInWithPhone(
+    BuildContext context,
+    String phoneNumber,
+    String email,
+    String name,
+  ) {
+    authRepository.signInWithPhone(context, phoneNumber, email, name);
   }
 }

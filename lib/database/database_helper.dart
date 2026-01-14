@@ -1,5 +1,3 @@
-import 'package:chat_application_flutter_project/models/contact.dart';
-import 'package:chat_application_flutter_project/models/message.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
@@ -25,63 +23,74 @@ class DatabaseHelper {
   }
 
   Future<void> _onCreate(Database db, int version) async {
-    // Messages table
+    // Chats table
+    await db.execute('''
+      CREATE TABLE chats(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chatId TEXT UNIQUE,
+        userId TEXT NOT NULL,
+        userName TEXT NOT NULL,
+        userProfilePic TEXT,
+        lastMessage TEXT,
+        lastMessageTime TEXT,
+        unreadCount INTEGER DEFAULT 0
+      )
+    ''');
+
+    // Messages table (for offline storage)
     await db.execute('''
       CREATE TABLE messages(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         messageId TEXT UNIQUE,
-        text TEXT NOT NULL,
+        chatId TEXT NOT NULL,
         senderId TEXT NOT NULL,
-        receiverId TEXT NOT NULL,
+        text TEXT NOT NULL,
         timestamp TEXT NOT NULL,
-        isMe INTEGER NOT NULL,
-        isSynced INTEGER NOT NULL,
-        chatId TEXT
-      )
-    ''');
-
-    // Contacts table
-    await db.execute('''
-      CREATE TABLE contacts(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        contactId TEXT UNIQUE,
-        name TEXT NOT NULL,
-        profilePic TEXT,
-        lastMessage TEXT,
-        lastMessageTime TEXT,
-        isSynced INTEGER NOT NULL
+        isRead INTEGER DEFAULT 0,
+        isSynced INTEGER DEFAULT 1
       )
     ''');
   }
 
-  // Message operations
-  Future<int> insertMessage(Message message) async {
+  // Chat operations
+  Future<void> insertChat(Map<String, dynamic> chat) async {
     final db = await database;
-    return await db.insert(
-      'messages',
-      message.toMap(),
+    await db.insert(
+      'chats',
+      chat,
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  Future<List<Message>> getMessages(String chatId) async {
+  Future<List<Map<String, dynamic>>> getChats() async {
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query(
+    return await db.query('chats', orderBy: 'lastMessageTime DESC');
+  }
+
+  // Message operations
+  Future<void> insertMessage(Map<String, dynamic> message) async {
+    final db = await database;
+    await db.insert(
+      'messages',
+      message,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getMessages(String chatId) async {
+    final db = await database;
+    return await db.query(
       'messages',
       where: 'chatId = ?',
       whereArgs: [chatId],
       orderBy: 'timestamp ASC',
     );
-    return List.generate(maps.length, (i) => Message.fromMap(maps[i]));
   }
 
-  Future<List<Message>> getUnsyncedMessages() async {
+  // For sync repository - add these methods
+  Future<List<Map<String, dynamic>>> getUnsyncedMessages() async {
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query(
-      'messages',
-      where: 'isSynced = 0',
-    );
-    return List.generate(maps.length, (i) => Message.fromMap(maps[i]));
+    return await db.query('messages', where: 'isSynced = 0');
   }
 
   Future<void> markMessageAsSynced(String messageId) async {
@@ -94,31 +103,17 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> deleteMessage(String messageId) async {
+  // Contact operations (if needed)
+  Future<void> insertContact(Map<String, dynamic> contact) async {
     final db = await database;
-    await db.delete('messages', where: 'messageId = ?', whereArgs: [messageId]);
-  }
-
-  // Contact operations
-  Future<int> insertContact(Contact contact) async {
-    final db = await database;
-    return await db.insert(
+    await db.insert(
       'contacts',
-      contact.toMap(),
+      contact,
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  Future<List<Contact>> getContacts() async {
-    final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query(
-      'contacts',
-      orderBy: 'lastMessageTime DESC',
-    );
-    return List.generate(maps.length, (i) => Contact.fromMap(maps[i]));
-  }
-
-  Future<Contact?> getContact(String contactId) async {
+  Future<Map<String, dynamic>?> getContact(String contactId) async {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
       'contacts',
@@ -127,7 +122,7 @@ class DatabaseHelper {
       limit: 1,
     );
     if (maps.isNotEmpty) {
-      return Contact.fromMap(maps.first);
+      return maps.first;
     }
     return null;
   }
@@ -149,22 +144,6 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> markContactAsSynced(String contactId) async {
-    final db = await database;
-    await db.update(
-      'contacts',
-      {'isSynced': 1},
-      where: 'contactId = ?',
-      whereArgs: [contactId],
-    );
-  }
-
-  Future<void> deleteContact(String contactId) async {
-    final db = await database;
-    await db.delete('contacts', where: 'contactId = ?', whereArgs: [contactId]);
-  }
-
-  // Close database
   Future<void> close() async {
     final db = await database;
     await db.close();
